@@ -1,0 +1,29 @@
+# 1안: 경량(옷 색 히스토그램) + 상위 판정(ReID 임베딩)
+# 여기 없는 항목은 theft_core/config.py 기본값을 쓴다. CLI에서 --set a.b=c 로 덮어쓸 수 있다.
+
+detector:
+  backend: ultralytics          # 노트북 개발 시: --set detector.backend=cache
+  model: models/yolo11n_384x640.engine   # TensorRT FP16, 16:9 입력. export: imgsz=(384,640) (docs/SETUP.md)
+  imgsz: [384, 640]             # 정사각형 640 대비 여백 계산 없음: S1 24→18ms, 판정 동일 (실측)
+  conf: 0.35
+  tracker: bytetrack.yaml
+
+cascade:
+  policies: [B1, P, B3]         # B2까지 보려면 --policies B1 P B3 B2
+
+heavy:
+  backend: tensorrt             # tensorrt | onnxruntime | opencv(노트북 CPU 확인용)
+  model: models/osnet_ain_x1_0_msmt17_fp16.engine   # torchreid 공식 OSNet-AIN x1.0 (MSMT17), MIT
+  input_h: 256
+  input_w: 128
+  mean: [0.485, 0.456, 0.406]   # OSNet(torchreid) 기준. TAO ReIdentificationNet도 동일(ImageNet 정규화)
+  std: [0.229, 0.224, 0.225]
+  scale_255: true
+  fp16: true
+  max_batch: 8
+  max_crops: 4                  # 주인/반출자 각각 최대 crop 수 (시간 분산 선택)
+  sim_owner: 0.75               # 이 이상 → OWNER   (dev 클립으로 보정 필요)
+  sim_theft: 0.55               # 이 이하 → THEFT   사이 → UNKNOWN
+
+output:
+  dir: outputs

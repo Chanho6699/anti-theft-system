@@ -1,0 +1,44 @@
+# 2안: 경량(옷 색 히스토그램) + 상위 판정(소형 VLM 질의)
+# 여기 없는 항목은 theft_core/config.py 기본값을 쓴다. CLI에서 --set a.b=c 로 덮어쓸 수 있다.
+
+detector:
+  backend: ultralytics          # 노트북 개발 시: --set detector.backend=cache
+  model: models/yolo11n_384x640.engine   # TensorRT FP16, 16:9 입력. export: imgsz=(384,640) (docs/SETUP.md)
+  imgsz: [384, 640]             # 정사각형 640 대비 여백 계산 없음: S1 24→18ms, 판정 동일 (실측)
+  conf: 0.35
+  tracker: bytetrack.yaml
+
+cascade:
+  policies: [B1, P, B3]
+
+heavy:
+  # Jetson의 llama.cpp llama-server (OpenAI 호환). 시작: bash plan2_vlm/tools/vlm_server.sh start gemma4
+  api: openai                   # openai(llama.cpp server 등) | ollama
+  url: http://127.0.0.1:8090    # Jetson 로컬 서버 (오프라인 동작)
+  model: gemma4                 # llama-server는 이름을 무시(로드된 모델 사용). ollama일 때만 의미 있음
+  timeout: 90
+  temperature: 0.0
+  max_tokens: 160
+  keep_alive: 30m
+  json_mode: true
+  extra_body:                   # OpenAI 호환 요청에 그대로 추가 (llama.cpp: 추론(thinking) 모드 끄기 — Gemma-4 필수)
+    chat_template_kwargs: {enable_thinking: false}
+    cache_prompt: true          # 같은 이미지에 질문만 바꿀 때 이미지 인코딩 재사용
+  tile_h: 224                   # 콜라주 타일 높이 (토큰 수 ↔ 정확도)
+  max_crops: 3                  # 주인/반출자 각각 최대 crop 수
+  views: 2                      # 조합 판정: 서로 다른 crop 묶음 수. 모든 묶음 조합에서 다른 속성만 차이로 인정 (N1 대책)
+  answer_mode: attributes       # attributes(속성별 yes/no 확률 비교, 권장) | logprob(쌍 비교 yes/no) | json
+  d_theft: 0.7                  # [attributes] 어떤 속성이든 P(yes) 차이 ≥ → THEFT
+                                #   실측(9클립): 실제 도난 0.995~1.0 / 같은 사람 우연 차이 0.46~0.53 (어두운 옷의 '니트' 등)
+                                #   → 0.7: 애매한 차이는 보류(부분 점수)로. 오경보(0점)보다 기대 점수가 높다
+  d_owner: 0.4                  # [attributes] 모든 속성 차이 ≤ → OWNER  (사이 → UNKNOWN)
+                                #   실측(35클립): 같은 사람 0.25·0.31·0.33·0.53·0.57 / 다른 사람(도난) 최소 0.78
+                                #   → 0.4: VLM이 사실상 같은 옷이라 답한 경우를 OWNER로, 도난과는 0.38 여유
+  # attributes:                 # [attributes] 질문 목록 덮어쓰기 (기본: logo, stripes, hood, zip_jacket, knit, short_sleeve, bag, dark_top, warm_top)
+  view_dependent: [logo, stripes]  # 보는 방향에 따라 보였다 안 보였다 하는 속성 — 이것만 다르면 THEFT 대신 UNKNOWN (N1 대책)
+  p_owner: 0.7                  # [logprob] P(같은 옷) ≥ → OWNER
+  p_theft: 0.3                  # [logprob] P(같은 옷) ≤ → THEFT
+  conf_min: 0.6                 # [json] 이 미만 확신도면 UNKNOWN
+
+output:
+  dir: outputs

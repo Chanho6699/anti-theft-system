@@ -1,0 +1,10 @@
+# 노트북 ↔ Jetson 개발 브리지 설정 (devtools/jetson.py)
+host: 192.168.55.1          # USB 연결(L4T USB device mode) 기본 IP
+user: odai                  # Jetson 로그인 아이디 (hansungelec04)
+port: 22
+remote_dir: ~/theft_dev     # 개발용 작업 폴더 (sync 대상)
+deploy_dir: ~/theft_system  # 최종 채택본 설치 위치 (deploy 대상)
+python: ~/venvs/theft/bin/python   # Jetson venv (torch 2.9.1 CUDA, ultralytics, system TensorRT)
+code: [theft_core, plan1_reid, plan2_vlm, datatools, tests, theft, requirements-jetson.txt, README.md, docs]
+data: [inputs, clips, labels.csv]   # sync --data 때만 전송 (크기가 다를 때만)
+pull: [outputs, cache/tracks]       # run 뒤 노트북으로 가져올 결과

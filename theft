@@ -1,0 +1,103 @@
+#!/bin/bash
+# 도난감지 시스템 실행기 (Jetson 단독) — 채택안: 2안(상위 판정 VLM)
+#   ./theft run  <영상 또는 폴더> [옵션]   녹화 영상 판정 (폴더에 labels.csv가 있으면 채점까지)
+#   ./theft live [옵션]                    웹캠 실시간 데모
+#   ./theft demo <영상> [옵션]             영상을 실시간 속도로 재생하며 데모 녹화본 생성
+#   ./theft check                          환경 점검
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+export PYTHONNOUSERSITE=1
+PY="${THEFT_PY:-$HOME/venvs/theft/bin/python}"
+PLAN="${THEFT_PLAN:-plan2_vlm}"
+VLM="$PLAN/tools/vlm_server.sh"
+
+B=$'\e[1m'; G=$'\e[32m'; R=$'\e[31m'; Y=$'\e[33m'; D=$'\e[2m'; N=$'\e[0m'
+[ -t 1 ] || { B=; G=; R=; Y=; D=; N=; }
+
+usage() {
+cat <<EOF
+${B}도난감지 시스템${N} (Jetson Orin Nano · ${PLAN})
+
+${B}사용법${N}
+  ./theft run  <영상 또는 폴더>        녹화 영상 도난 판정 — 이벤트 타임라인 · 최종 판정 · 처리 시간 출력
+                                       폴더에 labels.csv 가 있으면 정답 비교 · 실험군(B1/P/B3) 채점까지
+  ./theft live [--camera 0] [--show] [--record 파일.mp4]
+                                       웹캠 실시간 데모 — 화면에 FSM 상태 · 판정 경로 · fps
+  ./theft demo <영상>                  영상을 실제 속도로 재생하며 데모 화면 녹화 (outputs/demo/)
+  ./theft calibrate                    웹캠 보정 (흰 종이를 화면에 두고 1회) → cam/camera.json, live가 자동 적용
+  ./theft preview                      구도 맞추기 — 노트북 브라우저로 웹캠 화면
+  ./theft check                        환경 점검 (Python · 모델 · 카메라 · VLM 서버)
+  ./theft vlm start|stop|status        상위 판정(VLM) 서버 관리 — run/live/demo는 자동으로 켬
+
+${B}예시${N}
+  ./theft run clips/                   폴더 안 영상 전부
+  ./theft run clips/c010_T1_on.mp4     영상 1개
+  ./theft run clips/ --policies P      실험군 P만 (빠름)
+
+${D}결과: outputs/${PLAN}/<시각>/answers.csv (labels.csv와 같은 형식), report.md (채점 시)${N}
+EOF
+}
+
+need_vlm() {
+  [ "$PLAN" = "plan2_vlm" ] || return 0
+  bash "$VLM" status >/dev/null 2>&1 && return 0
+  echo "${D} 상위 판정(VLM) 서버 시작 중 … (처음 한 번, 약 30초)${N}"
+  if ! bash "$VLM" start gemma4 >/dev/null 2>&1; then
+    echo "${R} VLM 서버를 시작하지 못했습니다.${N} ./theft check 로 원인을 확인하세요."
+    exit 1
+  fi
+}
+
+check() {
+  local ok=0
+  echo "${B}환경 점검${N}"
+  if "$PY" -c "import cv2, numpy, torch, ultralytics, tensorrt" 2>/dev/null; then
+    echo "  ${G}✔${N} Python 환경  $("$PY" -c 'import torch,ultralytics,cv2;print(f"torch {torch.__version__} (CUDA {torch.cuda.is_available()}) · ultralytics {ultralytics.__version__} · OpenCV {cv2.__version__}")' 2>/dev/null)"
+  else
+    echo "  ${R}✘${N} Python 환경 ($PY) — docs/SETUP.md의 'Jetson 환경' 참고"; ok=1
+  fi
+  for m in models/yolo11n_384x640.engine; do
+    if [ -f "$m" ]; then echo "  ${G}✔${N} $m"; else echo "  ${R}✘${N} $m 없음 — docs/SETUP.md의 엔진 빌드 참고"; ok=1; fi
+  done
+  if [ "$PLAN" = "plan1_reid" ]; then
+    m=models/osnet_ain_x1_0_msmt17_fp16.engine
+    if [ -f "$m" ]; then echo "  ${G}✔${N} $m"; else echo "  ${R}✘${N} $m 없음"; ok=1; fi
+  fi
+  if ls /dev/video* >/dev/null 2>&1; then
+    echo "  ${G}✔${N} 카메라 $(ls /dev/video* | tr '\n' ' ')"
+  else
+    echo "  ${Y}–${N} 카메라 없음 (live만 필요, run·demo는 영상 파일로 동작)"
+  fi
+  if [ "$PLAN" = "plan2_vlm" ]; then
+    if bash "$VLM" status >/dev/null 2>&1; then echo "  ${G}✔${N} VLM 서버 실행 중"
+    else echo "  ${Y}–${N} VLM 서버 꺼짐 (run/live/demo 때 자동 시작)"; fi
+  fi
+  return $ok
+}
+
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  run)
+    [ $# -ge 1 ] || { usage; exit 1; }
+    need_vlm
+    exec "$PY" -m "$PLAN.run" offline "$@" ;;
+  live)
+    need_vlm
+    exec "$PY" -m "$PLAN.run" live --policy P "$@" ;;
+  demo)
+    [ -f "$1" ] || { echo "${R}영상 파일을 지정하세요:${N} ./theft demo clips/c011_T4_on.mp4"; exit 1; }
+    f="$1"; shift
+    need_vlm
+    mkdir -p outputs/demo
+    out="outputs/demo/demo_$(basename "${f%.*}").mp4"
+    "$PY" -m "$PLAN.run" live --camera "$f" --realtime --policy P --record "$out" "$@" && echo " 데모 녹화본 → $out" ;;
+  calibrate)
+    # 웹캠 보정 (장소·조명마다 1회): 화면에 흰 종이를 두고 실행 → cam/camera.json (live가 시작할 때 자동 적용)
+    exec "$PY" -m datatools.record --out cam --calibrate "$@" ;;
+  preview)
+    # 구도 맞추기: 노트북 브라우저로 웹캠 실시간 화면 (보정값 적용)
+    exec "$PY" -m datatools.record --out cam --preview "$@" ;;
+  check) check ;;
+  vlm) bash "$VLM" "${1:-status}" ${1:+gemma4} ;;
+  help|-h|--help) usage ;;
+  *) exec "$PY" -m "$PLAN.run" "$cmd" "$@" ;;
+esac

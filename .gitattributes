@@ -1,0 +1,8 @@
+# Jetson(Linux)에서 실행하는 스크립트는 항상 LF — Windows에서 커밋해도 CRLF로 바뀌어 "bad interpreter"가 나지 않게
+* text=auto
+theft text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.yaml text eol=lf
+*.png binary
+*.jpg binary

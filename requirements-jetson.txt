@@ -1,0 +1,12 @@
+# Jetson (JetPack 6.x, Python 3.10)
+# torch / torchvision 은 pip 기본 인덱스가 아니라 NVIDIA Jetson용 wheel을 설치해야 GPU가 잡힌다.
+#   예) pip install --index-url https://pypi.jetson-ai-lab.io/jp6/cu126 torch torchvision
+# TensorRT 파이썬 바인딩(tensorrt)은 JetPack에 포함 (venv 사용 시 --system-site-packages 로 생성)
+ultralytics>=8.3
+pyyaml
+numpy<2           # JetPack 6 torch wheel 호환
+lap>=0.5.12       # ByteTrack
+onnx              # plan1 build_engine.sh 입력 이름 확인
+matplotlib        # sweep 그래프
+# 1안 선택: onnxruntime-gpu (Jetson wheel, jetson-ai-lab 인덱스) — tensorrt 백엔드를 쓰면 불필요
+# 2안: Ollama 서버 별도 설치 (plan2_vlm/README.md)
