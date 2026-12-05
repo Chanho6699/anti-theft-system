@@ -219,13 +219,14 @@ def cmd_setup_key(cfg) -> None:
 def cmd_deploy(cfg, plan: str) -> None:
     """채택안만 독립 설치: theft_core + <plan> + datatools + 실행기(theft) + models. 노트북 의존 없음."""
     dest = cfg["deploy_dir"]
-    files = list(iter_files(["theft_core", plan, "datatools", "theft", "requirements-jetson.txt", "README.md", "docs"]))
+    files = list(iter_files(["theft_core", plan, "datatools", "theft", "setup_jetson.sh", "requirements-jetson.txt", "README.md", "docs",
+                             "submission/README.md", "submission/mapping.csv", "submission/clips/labels.csv"]))
     push(cfg, files, dest)
     d, dev = rdir(dest), rdir(cfg["remote_dir"])
     # 모델 파일(.engine 등)은 Jetson에서 빌드되므로 개발 폴더에서 복사. 실행기에 채택안을 기록하고 실행 권한 부여
     set_plan = f"s/^PLAN=.*/PLAN=\"${{THEFT_PLAN:-{plan}}}\"/"
     remote(cfg, f'mkdir -p "{d}/models" && (cp -rn "{dev}/models/." "{d}/models/" 2>/dev/null || true) && '
-                f"sed -i '{set_plan}' \"{d}/theft\" && chmod 755 \"{d}/theft\"")
+                f"sed -i '{set_plan}' \"{d}/theft\" && chmod 755 \"{d}/theft\" \"{d}/setup_jetson.sh\"")
     print(f"[jetson] deployed {plan} → {dest}\n"
           f"  Jetson에서:  cd {dest} && ./theft     (사용법)\n"
           f"               ./theft check · ./theft run <영상 또는 폴더> · ./theft live --show")

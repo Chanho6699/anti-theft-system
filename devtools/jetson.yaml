@@ -1,6 +1,6 @@
 # 노트북 ↔ Jetson 개발 브리지 설정 (devtools/jetson.py)
 host: 192.168.55.1          # USB 연결(L4T USB device mode) 기본 IP
-user: odai                  # Jetson 로그인 아이디 (hansungelec04)
+user: odai                  # Jetson 로그인 아이디 (자기 보드에 맞게 수정)
 port: 22
 remote_dir: ~/theft_dev     # 개발용 작업 폴더 (sync 대상)
 deploy_dir: ~/theft_system  # 최종 채택본 설치 위치 (deploy 대상)
