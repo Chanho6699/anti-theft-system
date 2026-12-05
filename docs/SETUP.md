@@ -107,58 +107,84 @@ python devtools/jetson.py deploy plan1_reid        # → ~/theft_system/theft li
 
 > 비용(추론 시간) 수치는 **반드시 Jetson 실행 결과**를 쓴다. 노트북 CPU 결과는 로직 확인용이다.
 
-## Jetson 환경 (구성 완료 — 재설치 시 참고)
+## Jetson 환경 설치
 
-대여 보드 환경: JetPack 6.2.3 (L4T R36.5), CUDA 12.6, TensorRT 10.3, Python 3.10, **인터넷 없음 · sudo 없음**.
-그래서 패키지는 노트북에서 aarch64 wheel을 받아 USB로 옮겨 **사용자 venv** 에만 설치했다 (시스템 파일 변경 없음).
+설치는 저장소의 `setup_jetson.sh`가 한다. 이미 된 단계는 건너뛰므로 여러 번 실행해도 안전하다. sudo는 쓰지 않는다.
 
-```bash
-# [노트북] Jetson용 wheel 받기 (torch는 jetson-ai-lab cu126 빌드)
-.venv/Scripts/python -m pip download --dest wheels/jetson --only-binary=:all: --python-version 3.10 \
-  --implementation cp --abi cp310 --platform linux_aarch64 --platform manylinux2014_aarch64 \
-  --platform manylinux_2_17_aarch64 --platform manylinux_2_28_aarch64 --platform any \
-  --index-url https://pypi.jetson-ai-lab.io/jp6/cu126/+simple/ --extra-index-url https://pypi.org/simple \
-  torch==2.9.1 torchvision==0.24.1 ultralytics lap onnx onnxslim pyyaml matplotlib
-#   + nvidia-cudss-cu12<1 (torch 2.9.1 Jetson 빌드가 libcudss.so.0 을 요구)
+| 단계 | 내용 | 시간 |
+|---|---|---|
+| 1 | Python 환경 `~/venvs/theft` — Jetson용 torch 2.9.1 + `requirements-jetson.txt` (버전 고정) | 약 5분 |
+| 2 | `models/yolo11n_384x640.engine` — YOLO11n을 이 보드에서 TensorRT FP16 엔진으로 변환 (16:9 입력) | 약 8분 |
+| 3 | `~/llama.cpp` — llama-server CUDA 빌드 (commit 785322d17, build 12033) | 약 20–30분 |
+| 4 | `~/models/` — Gemma-4-E2B 모델 2개 (unsloth/gemma-4-E2B-it-GGUF) | 약 4 GB |
+| 5 | VLM 서버 시작 + `./theft check` | 약 1분 |
 
-# [Jetson] python3-venv 가 없어 --without-pip 로 만들고 pip는 ~/.local 것을 복사
-python3 -m venv --without-pip --system-site-packages ~/venvs/theft      # system-site: tensorrt 바인딩 사용
-cp -r ~/.local/lib/python3.10/site-packages/pip* ~/venvs/theft/lib/python3.10/site-packages/
-export PYTHONNOUSERSITE=1      # ~/.local(다른 실습, numpy 1.x용 빌드)이 venv를 가리지 않게 — devtools가 자동 설정
-~/venvs/theft/bin/python -m pip install --no-index --find-links ~/theft_dev/wheels/jetson torch torchvision ultralytics lap onnx onnxslim pyyaml matplotlib
-ln -s .../site-packages/nvidia/cu12/lib/libcudss.so.0 .../site-packages/torch/lib/libcudss.so.0
-
-# [Jetson] 모델 엔진 (반드시 Jetson에서 빌드)
-#   16:9 입력 전용(384x640): 정사각형 640은 위아래 40%가 여백 계산 → S1 24→18ms, 판정 동일 (9클립 실측)
-cp yolo11n.pt yolo11n_384x640.pt
-~/venvs/theft/bin/python -c "from ultralytics import YOLO; YOLO('yolo11n_384x640.pt').export(format='engine', imgsz=(384,640), half=True, device=0)"
-cd ~/theft_dev && bash plan1_reid/tools/build_engine.sh models/osnet_ain_x1_0_msmt17.onnx
-```
-
-### VLM 서버 (2안, 오프라인)
+### A. 인터넷이 되는 보드
 
 ```bash
-# [Jetson] llama.cpp — CUDA 빌드 (사용 버전: commit 785322d17, build 12033)
-git clone https://github.com/ggml-org/llama.cpp ~/llama.cpp && cd ~/llama.cpp && git checkout 785322d17
-cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=87 -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j6 --target llama-server
-
-# [노트북] 모델 2개 받기 → USB/scp로 Jetson ~/models/ 에 복사 (Jetson은 인터넷 없음)
-#   https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF
-#     gemma-4-E2B-it-Q4_K_S.gguf (3.0 GB) · mmproj-F16.gguf (0.99 GB)
-
-# [Jetson] 서버 (./theft run · live · demo 가 자동으로 켠다)
-bash plan2_vlm/tools/vlm_server.sh start gemma4     # http://127.0.0.1:8090, 준비 약 30 s
+git clone https://github.com/Chanho6699/anti-theft-system.git ~/theft_system
+cd ~/theft_system
+bash setup_jetson.sh
 ```
+
+### B. 인터넷이 없는 보드 (대여 보드처럼)
+
+PC에서 파일을 받아 보드로 옮긴 뒤, 같은 스크립트를 `WHEELS=` 폴더와 함께 실행한다.
+
+**① PC (인터넷 됨, Python 3 필요) — 받기**
+
+```bash
+git clone https://github.com/Chanho6699/anti-theft-system.git theft_system
+cd theft_system
+mkdir -p jetson_files/wheels jetson_files/models
+python -m pip download --dest jetson_files/wheels --only-binary=:all: --python-version 3.10 --implementation cp --abi cp310 --platform linux_aarch64 --platform manylinux2014_aarch64 --platform manylinux_2_17_aarch64 --platform manylinux_2_28_aarch64 --platform any --index-url https://pypi.jetson-ai-lab.io/jp6/cu126/+simple/ --extra-index-url https://pypi.org/simple torch==2.9.1 torchvision==0.24.1 -r requirements-jetson.txt pip cmake
+python -m pip download --dest jetson_files/wheels --no-deps --only-binary=:all: --python-version 3.10 --platform manylinux_2_17_aarch64 "nvidia-cudss-cu12<1"
+curl -L -o jetson_files/yolo11n.pt https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt
+curl -L -o jetson_files/models/gemma-4-E2B-it-Q4_K_S.gguf https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_S.gguf
+curl -L -o jetson_files/models/mmproj-F16.gguf https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/mmproj-F16.gguf
+git -c core.autocrlf=false clone https://github.com/ggml-org/llama.cpp jetson_files/llama.cpp
+git -C jetson_files/llama.cpp checkout 785322d17
+```
+
+**② PC → 보드로 복사** (USB 연결 시 보드 주소 192.168.55.1, `<아이디>`는 보드 로그인 아이디)
+
+```bash
+cd ..
+scp -r theft_system <아이디>@192.168.55.1:~/
+```
+
+**③ 보드 — 파일 제자리에 두고 설치**
+
+```bash
+cd ~/theft_system
+mkdir -p models ~/models
+mv jetson_files/yolo11n.pt models/
+mv jetson_files/models/*.gguf ~/models/
+mv jetson_files/llama.cpp ~/llama.cpp
+WHEELS=~/theft_system/jetson_files/wheels bash setup_jetson.sh
+```
+
+- 패키지는 `WHEELS` 폴더에서만 설치하고, YOLO · llama.cpp · Gemma는 이미 놓인 파일을 쓴다.
+- 끝나면 `jetson_files/`는 지워도 된다.
+
+### 참고: 설치 시 주의한 점
+
+- **가상환경은 `--system-site-packages`로 만든다.** JetPack의 TensorRT 파이썬 모듈을 그대로 쓰기 위해서다.
+- **torch는 PyPI가 아니라 Jetson용 빌드를 받는다**(jetson-ai-lab cu126). PyPI torch는 GPU를 못 쓴다.
+- **torch 2.9.1 Jetson 빌드는 `libcudss.so.0`을 찾는다.** `nvidia-cudss-cu12`를 의존 패키지 없이 설치하고 `torch/lib`에 링크를 건다(스크립트가 처리).
+- **matplotlib · numpy · opencv는 버전을 고정한다.** 보드 기본 matplotlib은 numpy 1용이라 numpy 2와 함께 쓰면 import에서 멈춘다.
+- **`PYTHONNOUSERSITE=1`** — `~/.local`의 다른 실습 패키지가 섞이지 않게 한다(실행기 `theft`가 자동 설정).
+- **python3-venv가 없는 보드**는 pip 없이 가상환경을 만든 뒤 pip를 따로 설치한다(스크립트가 처리).
+- **YOLO 엔진은 보드마다 새로 만든다.** TensorRT 엔진은 보드와 TensorRT 버전에 묶여 있다.
+  16:9(384×640) 입력: 정사각형 640은 위아래 40%가 여백 계산이라 S1이 24 → 18 ms, 판정은 같다.
 
 | 구성 요소 | 위치 (Jetson) |
 |---|---|
 | Python venv | `~/venvs/theft` (torch 2.9.1 CUDA, ultralytics 8.4.118, OpenCV 5.1, numpy 2.2) |
-| YOLO11n TensorRT FP16 | `~/theft_dev/models/yolo11n_384x640.engine` (기본), `yolo11n.engine` (640x640, 비교용) |
-| OSNet-AIN ReID FP16 | `~/theft_dev/models/osnet_ain_x1_0_msmt17_fp16.engine` |
+| YOLO11n TensorRT FP16 | `<저장소>/models/yolo11n_384x640.engine` |
+| OSNet-AIN ReID FP16 (1안, 비교 실험용 — 채택안 실행에는 불필요) | `<저장소>/models/osnet_ain_x1_0_msmt17_fp16.engine` ([plan1_reid/README.md](../plan1_reid/README.md)) |
 | VLM (2안) | `~/llama.cpp` llama-server + `~/models/gemma-4-E2B-it-Q4_K_S.gguf` + `mmproj-F16.gguf` |
 
-Jetson 시계가 실제보다 약 7일 느리다(인터넷 없음 → 시간 동기화 안 됨). 동작에는 영향 없음.
 각 안의 상위 판정 상세는 [plan1_reid/README.md](../plan1_reid/README.md), [plan2_vlm/README.md](../plan2_vlm/README.md).
 
 ## 현재 결과 (Jetson 실측, 2안 VLM, 클립 35개 + 교수님 2개)

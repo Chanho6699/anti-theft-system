@@ -36,3 +36,6 @@ snap.jpg
 # 실험 표·그래프를 다시 만드는 스크립트만 올린다
 report/*
 !report/*.py
+
+# 인터넷 없는 보드 설치용으로 PC에서 받은 파일 (docs/SETUP.md B)
+jetson_files/

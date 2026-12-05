@@ -108,6 +108,40 @@
 
 ---
 
+## 처음 설치 (새 Jetson)
+
+JetPack 6.x가 설치된 Jetson Orin Nano에서 아래 세 줄을 복사해 실행하면 됩니다. 처음 한 번만 하면 되고, 약 40분 걸립니다.
+
+```bash
+git clone https://github.com/Chanho6699/anti-theft-system.git ~/theft_system
+cd ~/theft_system
+bash setup_jetson.sh
+```
+
+`setup_jetson.sh`가 하는 일 (이미 된 단계는 건너뜁니다):
+
+| 단계 | 내용 | 시간 |
+|---|---|---|
+| 1 | Python 환경 만들기 (`~/venvs/theft`) | 약 5분 |
+| 2 | 사람 인식 모델 받기 → 이 보드에 맞게 변환 (`models/`) | 약 8분 |
+| 3 | 옷 특징 질문 모델 실행 프로그램 빌드 (`~/llama.cpp`) | 약 20–30분 |
+| 4 | 옷 특징 질문 모델 받기 (`~/models/`, 약 4 GB) | 인터넷 속도에 따라 |
+| 5 | 점검 | 약 1분 |
+
+마지막에 아래처럼 모두 ✔가 나오면 준비가 끝난 것입니다.
+
+```
+환경 점검
+  ✔ Python 환경  torch 2.9.1 (CUDA True) · ultralytics 8.4.118 · OpenCV 5.1.0
+  ✔ models/yolo11n_384x640.engine
+  ✔ VLM 서버 실행 중
+```
+
+- 인터넷이 없는 보드는 PC에서 파일을 받아 옮긴 뒤 설치합니다. 복사해 쓸 명령은 [docs/SETUP.md](docs/SETUP.md) 'B. 인터넷이 없는 보드'에 있습니다.
+- sudo(관리자 권한)는 쓰지 않습니다. 모든 파일은 사용자 폴더에만 설치됩니다.
+
+---
+
 ## 사용 방법 (Jetson 보드)
 
 모든 기능은 `theft` 실행 파일 하나로 씁니다.
@@ -226,6 +260,8 @@ cd ~/theft_system
 ```
 anti-theft-system/
 ├── theft                  실행 파일 (Jetson에서 ./theft …)
+├── setup_jetson.sh        처음 설치 스크립트
+├── requirements-jetson.txt  Python 패키지 목록 (버전 고정)
 ├── theft_core/            시스템 본체 — 아래 표 참고
 ├── plan2_vlm/             2차 판정: 옷 특징 질문 (최종 채택)
 │   ├── config.yaml        설정값 (근거 주석 포함)
@@ -237,7 +273,7 @@ anti-theft-system/
 ├── tests/                 동작 확인 시험 (영상 없이 실행)
 ├── report/                실험 표 · 그래프를 다시 만드는 스크립트 (보고서는 별도 제출)
 ├── submission/            제출 데이터셋 설명 · labels.csv (영상은 별도 제출)
-└── docs/SETUP.md          설치 · 개발 환경 상세
+└── docs/SETUP.md          설치 상세 (인터넷 없는 보드 포함) · 개발 환경
 ```
 
 | `theft_core/` 파일 | 단계 | 하는 일 |
@@ -283,19 +319,6 @@ anti-theft-system/
 - **물건 위치·종류를 정해 두지 않습니다.** 거리와 크기는 화면 크기에 대한 비율로 계산합니다.
 - **보드 안에서만 처리합니다.** 인터넷 없이 Jetson 한 대로 동작합니다.
 - **촬영 영상은 공개하지 않습니다.** 출연자는 동의한 수강생이며, 영상은 수업 외에 쓰지 않고 학기 종료 후 삭제합니다.
-
----
-
-## 설치
-
-Jetson 보드에 아래가 준비되어 있어야 합니다. 자세한 절차는 [docs/SETUP.md](docs/SETUP.md)에 있습니다.
-
-| 구성 | 위치 |
-|---|---|
-| 실행 프로그램 | `~/theft_system` (이 저장소 내용) |
-| Python 환경 | `~/venvs/theft` (torch · ultralytics · OpenCV) |
-| 사람 인식 모델 | `models/yolo11n_384x640.engine` (보드에서 직접 변환) |
-| 옷 특징 질문 모델 | `~/llama.cpp` + `~/models/gemma-4-E2B-it-Q4_K_S.gguf`, `mmproj-F16.gguf` |
 
 ---
 

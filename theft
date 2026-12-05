@@ -50,7 +50,7 @@ need_vlm() {
 check() {
   local ok=0
   echo "${B}환경 점검${N}"
-  if "$PY" -c "import cv2, numpy, torch, ultralytics, tensorrt" 2>/dev/null; then
+  if "$PY" -W ignore -c "import cv2, numpy, torch, tensorrt, matplotlib.pyplot; from ultralytics import YOLO" >/dev/null 2>&1; then
     echo "  ${G}✔${N} Python 환경  $("$PY" -c 'import torch,ultralytics,cv2;print(f"torch {torch.__version__} (CUDA {torch.cuda.is_available()}) · ultralytics {ultralytics.__version__} · OpenCV {cv2.__version__}")' 2>/dev/null)"
   else
     echo "  ${R}✘${N} Python 환경 ($PY) — docs/SETUP.md의 'Jetson 환경' 참고"; ok=1
