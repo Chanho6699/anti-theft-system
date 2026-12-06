@@ -69,8 +69,8 @@ def _text(img, s, org, color=(255, 255, 255), scale=0.7):
     cv2.putText(img, s, org, cv2.FONT_HERSHEY_SIMPLEX, scale, color, 2, cv2.LINE_AA)
 
 
-# 큰 판정 배너 색 (BGR) — 시연 공지: 도난은 빨강, 그 밖(주인·정상)은 초록, 보류는 노랑
-BANNER_COLOR = {"red": (40, 40, 215), "green": (60, 160, 50), "yellow": (0, 200, 255), "gray": (110, 110, 110)}
+# 큰 판정 배너 색 (BGR) — 시연 공지: 도난은 빨강, 그 밖(주인·정상·보류)은 모두 초록
+BANNER_COLOR = {"red": (40, 40, 215), "green": (60, 160, 50), "gray": (110, 110, 110)}
 STATE_NOTE = {
     FsmState.EMPTY: "watching - no object", FsmState.PLACED: "object registered",
     FsmState.OWNER_AWAY: "owner away - guarding object", FsmState.TAKEN: "object missing - checking",
@@ -79,7 +79,7 @@ STATE_NOTE = {
 
 def banner_spec(info, countdown: Optional[float] = None) -> dict:
     """화면 상단 큰 판정 표시 내용. 브라우저 화면(--web)도 같은 값을 쓴다.
-    key: STARTING / NORMAL / JUDGING / THEFT / OWNER / HOLD, color: red·green·yellow·gray"""
+    key: STARTING / NORMAL / JUDGING / THEFT / OWNER / HOLD, color: red·green·gray"""
     if countdown is not None:
         return {"key": "STARTING", "label": f"STARTING {int(countdown) + 1}", "sub": "please clear the scene",
                 "color": "gray"}
@@ -98,7 +98,7 @@ def banner_spec(info, countdown: Optional[float] = None) -> dict:
         if o.verdict == Verdict.OWNER:
             why = "same person (tracked)" if o.path == JudgePath.TRACK else "owner took it back"
             return {"key": "OWNER", "label": "OWNER", "sub": why, "color": "green"}
-        return {"key": "HOLD", "label": "HOLD", "color": "yellow",
+        return {"key": "HOLD", "label": "HOLD", "color": "green",
                 "sub": "owner not seen" if o.path == JudgePath.NO_OWNER else "cannot tell owner from taker"}
     return {"key": "NORMAL", "label": "NORMAL", "sub": STATE_NOTE.get(info.state, ""), "color": "green"}
 
@@ -108,7 +108,7 @@ def _big_banner(img: np.ndarray, spec: dict) -> int:
     h, w = img.shape[:2]
     bh = max(80, int(h * 0.17))
     cv2.rectangle(img, (0, 0), (w, bh), BANNER_COLOR[spec["color"]], -1)
-    fg = (20, 20, 20) if spec["color"] == "yellow" else (255, 255, 255)
+    fg = (255, 255, 255)
     font, scale = cv2.FONT_HERSHEY_DUPLEX, bh / 38.0
     thick = max(2, int(scale * 2.2))
     (tw, th), _ = cv2.getTextSize(spec["label"], font, scale, thick)

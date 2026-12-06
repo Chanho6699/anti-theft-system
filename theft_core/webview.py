@@ -26,7 +26,7 @@ LIVE_PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8">
  #meta{margin-left:auto;font-size:2.4vh;opacity:.8;text-align:right;white-space:nowrap}
  #view{height:78vh;display:flex;justify-content:center;align-items:center}
  #view img{max-width:100%;max-height:100%;object-fit:contain}
- .red{background:#D72828}.green{background:#329F3C}.yellow{background:#FFC800;color:#141414}.gray{background:#6E6E6E}
+ .red{background:#D72828}.green{background:#329F3C}.gray{background:#6E6E6E}
 </style></head><body>
 <div id="bar" class="gray"><div id="label">연결 중…</div><div id="sub"></div><div id="meta"></div></div>
 <div id="view"><img src="/stream" alt="camera"></div>

@@ -22,7 +22,7 @@ ${B}사용법${N}
                                        폴더에 labels.csv 가 있으면 정답 비교 · 실험군(B1/P/B3) 채점까지
   ./theft live --web [--record 파일.mp4]
                                        웹캠 실시간 데모 — 노트북 브라우저 http://192.168.55.1:8765
-                                       위쪽에 판정을 크게 (도난 빨강 · 정상 초록 · 보류 노랑), 5초 뒤 시작
+                                       위쪽에 판정을 크게 (도난 빨강 · 그 밖 초록), 5초 뒤 시작
                                        Jetson에 모니터를 붙였으면 --web 대신 --show
   ./theft demo <영상>                  영상을 실제 속도로 재생하며 데모 화면 녹화 (outputs/demo/)
   ./theft calibrate                    웹캠 보정 (흰 종이를 화면에 두고 1회) → cam/camera.json, live가 자동 적용
