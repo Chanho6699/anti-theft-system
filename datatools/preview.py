@@ -153,7 +153,9 @@ poll();
 </script></body></html>"""
 
 
-def serve(hub: FrameHub, port: int = PORT) -> ThreadingHTTPServer:
+def serve(hub: FrameHub, port: int = PORT, page: Optional[str] = None) -> ThreadingHTTPServer:
+    html = (page or _PAGE).encode()
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):  # 접속 로그로 터미널을 어지럽히지 않음
             pass
@@ -166,7 +168,7 @@ def serve(hub: FrameHub, port: int = PORT) -> ThreadingHTTPServer:
                 if s.get("state") == "rec":
                     s["elapsed"] = round(time.time() - s.get("t0", time.time()), 1)
                 return self._send(json.dumps(s).encode(), "application/json")
-            return self._send(_PAGE.encode(), "text/html; charset=utf-8")
+            return self._send(html, "text/html; charset=utf-8")
 
         def _send(self, body: bytes, ctype: str):
             self.send_response(200)

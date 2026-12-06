@@ -52,7 +52,8 @@ class VideoSource:
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         cap.set(cv2.CAP_PROP_FPS, fps)
-        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        # 버퍼 1은 일부 웹캠(Innomaker U20CAM)에서 15fps로 떨어짐 (실측: 1 → 15.1fps, 2 → 30.2fps)
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 2)
         return cap
 
     def __iter__(self) -> Iterator[Frame]:

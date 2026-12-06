@@ -229,7 +229,7 @@ def cmd_deploy(cfg, plan: str) -> None:
                 f"sed -i '{set_plan}' \"{d}/theft\" && chmod 755 \"{d}/theft\" \"{d}/setup_jetson.sh\"")
     print(f"[jetson] deployed {plan} → {dest}\n"
           f"  Jetson에서:  cd {dest} && ./theft     (사용법)\n"
-          f"               ./theft check · ./theft run <영상 또는 폴더> · ./theft live --show")
+          f"               ./theft check · ./theft run <영상 또는 폴더> · ./theft live --web")
 
 
 def main() -> None:

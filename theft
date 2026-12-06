@@ -20,8 +20,10 @@ ${B}도난감지 시스템${N} (Jetson Orin Nano · ${PLAN})
 ${B}사용법${N}
   ./theft run  <영상 또는 폴더>        녹화 영상 도난 판정 — 이벤트 타임라인 · 최종 판정 · 처리 시간 출력
                                        폴더에 labels.csv 가 있으면 정답 비교 · 실험군(B1/P/B3) 채점까지
-  ./theft live [--camera 0] [--show] [--record 파일.mp4]
-                                       웹캠 실시간 데모 — 화면에 FSM 상태 · 판정 경로 · fps
+  ./theft live --web [--record 파일.mp4]
+                                       웹캠 실시간 데모 — 노트북 브라우저 http://192.168.55.1:8765
+                                       위쪽에 판정을 크게 (도난 빨강 · 정상 초록 · 보류 노랑), 5초 뒤 시작
+                                       Jetson에 모니터를 붙였으면 --web 대신 --show
   ./theft demo <영상>                  영상을 실제 속도로 재생하며 데모 화면 녹화 (outputs/demo/)
   ./theft calibrate                    웹캠 보정 (흰 종이를 화면에 두고 1회) → cam/camera.json, live가 자동 적용
   ./theft preview                      구도 맞추기 — 노트북 브라우저로 웹캠 화면

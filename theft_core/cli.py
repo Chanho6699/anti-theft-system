@@ -387,16 +387,28 @@ def _lock_camera(src, args) -> str:
 
 def cmd_live(args, cfg: Config, plan: str, factory) -> None:
     import cv2
-    from .video import VideoSource
-    from .viz import draw
+    from .video import Frame, VideoSource
+    from .viz import banner_spec, draw
 
     from .report import LivePrinter, clip_summary
 
+    web = None
+    if args.web:                              # 모델 준비(수십 초) 전에 포트부터 확인
+        from .webview import WebView
+        try:
+            web = WebView(args.port)
+        except OSError:
+            raise SystemExit(f"포트 {args.port}을 이미 쓰는 중 — ./theft preview(구도 맞추기)나 다른 live를 먼저 끄세요 (Ctrl+C)")
     pipe = build_pipeline(cfg, factory, [args.policy], plan)
     src = VideoSource(int(args.camera) if str(args.camera).isdigit() else args.camera)
     cam_note = _lock_camera(src, args) if src.is_camera else ""
+    if web is not None:
+        cam_note += f" · 브라우저 http://192.168.55.1:{args.port}"
+    # 시작 대기: 실행한 사람이 화면 밖으로 나갈 시간 (그 뒤 빈 화면 기준을 잡음). 파일 입력은 기본 0
+    delay = args.start_delay if args.start_delay is not None else (5.0 if src.is_camera else 0.0)
     printer = LivePrinter()
-    printer.header("LIVE", f"camera {args.camera} · {src.width}x{src.height} · policy {args.policy}{cam_note} · Ctrl+C로 종료")
+    printer.header("LIVE", f"camera {args.camera} · {src.width}x{src.height} · policy {args.policy}{cam_note}"
+                           f"{f' · {delay:.0f}초 뒤 시작' if delay > 0 else ''} · Ctrl+C로 종료")
     proc = pipe.new_processor("live", src.width, src.height, src.fps, on_event=printer, async_judge=True)
     writer = None
     if args.record:
@@ -407,18 +419,32 @@ def cmd_live(args, cfg: Config, plan: str, factory) -> None:
     ema, last = None, time.perf_counter()
     t_start, written = time.perf_counter(), 0
     last_frame, last_info, ended = None, None, False
+    offset = None                             # 시작 대기 뒤 첫 프레임의 (index, t) — 감지는 여기서 0초로 시작
     try:
         for frame in src:
             if realtime:
                 wait = t_start + frame.t - time.perf_counter()
                 if wait > 0:
                     time.sleep(wait)
+            if frame.t < delay:               # 시작 대기: 감지 없이 화면만 보여 줌
+                vis = draw(frame.image, None, countdown=delay - frame.t)
+                if web is not None:
+                    web.show(vis, dict(banner_spec(None, delay - frame.t), countdown=delay - frame.t))
+                if args.show:
+                    cv2.imshow("theft-detection", vis)
+                    cv2.waitKey(1)
+                continue
+            if offset is None:
+                offset = (frame.index, frame.t)
+            frame = Frame(frame.index - offset[0], frame.t - offset[1], frame.image)
             info = proc.process(frame)
             now = time.perf_counter()
             inst = 1.0 / max(now - last, 1e-6)
             last = now
             ema = inst if ema is None else 0.9 * ema + 0.1 * inst
             vis = draw(frame.image, info, ema)
+            if web is not None:
+                web.show(vis, dict(banner_spec(info), t=info.t, fps=ema))
             last_frame, last_info = frame.image, info
             if writer is not None:
                 # 녹화본을 실제 경과 시간에 맞춘다: 처리가 늦어 건너뛴 시간만큼 같은 화면을 채워 넣음
@@ -437,19 +463,32 @@ def cmd_live(args, cfg: Config, plan: str, factory) -> None:
     finally:
         src.release()
     results = proc.finalize()                 # 진행 중인 S3 판정을 마저 끝냄
+    final_vis = None
+    if ended and last_info is not None and proc.takes and not proc.takes[-1].cancelled:
+        import dataclasses
+        tk = proc.takes[-1]
+        info = dataclasses.replace(last_info, outcome=tk.outcomes.get(args.policy), judging=False,
+                                   t_take=tk.t_take, events=proc.event_log[-12:])
+        final_vis = draw(last_frame, info, ema)
+        if web is not None:
+            web.show(final_vis, dict(banner_spec(info), t=info.t, fps=ema))
     if writer is not None:
         # 영상 파일이 판정 완료 전에 끝나면 결과가 녹화에 거의 안 남는다 → 마지막 화면에 최종 판정을 3초 붙임
-        if ended and last_info is not None and proc.takes and not proc.takes[-1].cancelled:
-            import dataclasses
-            tk = proc.takes[-1]
-            info = dataclasses.replace(last_info, outcome=tk.outcomes.get(args.policy), judging=False,
-                                       t_take=tk.t_take, events=proc.event_log[-12:])
-            vis = draw(last_frame, info, ema)
+        if final_vis is not None:
             for _ in range(int(3 * src.fps)):
-                writer.write(vis)
+                writer.write(final_vis)
         writer.release()
     cv2.destroyAllWindows()
     clip_summary(results)
+    if web is not None:
+        if ended:                             # 영상 파일이 끝나도 브라우저에 최종 판정을 띄워 둠
+            print("영상 끝 — 브라우저에 최종 판정 표시 중 · Ctrl+C로 종료", flush=True)
+            try:
+                while True:
+                    time.sleep(1)
+            except KeyboardInterrupt:
+                pass
+        web.close()
 
 
 def _labels(args) -> Optional[Path]:
@@ -485,7 +524,11 @@ def build_parser(plan: str) -> argparse.ArgumentParser:
     p.add_argument("--camera", default="0", help="카메라 번호 또는 영상 파일 (파일이면 --realtime 권장)")
     p.add_argument("--realtime", action="store_true", help="영상 파일을 원래 fps 속도로 재생 (웹캠처럼)")
     p.add_argument("--policy", default="P", choices=["B1", "P", "B3"])
-    p.add_argument("--show", action="store_true")
+    p.add_argument("--show", action="store_true", help="Jetson에 연결된 모니터에 창으로 표시")
+    p.add_argument("--web", action="store_true", help="노트북 브라우저로 표시: http://192.168.55.1:8765")
+    p.add_argument("--port", type=int, default=8765, help="--web 포트 (기본 8765)")
+    p.add_argument("--start-delay", type=float, default=None,
+                   help="시작 대기 초 — 실행한 사람이 화면 밖으로 나갈 시간 (기본: 카메라 5초, 파일 0초)")
     p.add_argument("--record", help="오버레이 영상 저장 경로 (.mp4)")
     p.add_argument("--cam-config", default="cam/camera.json",
                    help="웹캠 고정값(WB·노출·gain) 파일 — ./theft calibrate 로 생성 (기본: cam/camera.json)")

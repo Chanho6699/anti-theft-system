@@ -144,7 +144,7 @@ WHEELS=~/theft_system/jetson_files/wheels bash setup_jetson.sh
 | `cache-tracks <clips...>` | YOLO 추적 결과 저장 (Jetson) |
 | `eval --pred outputs/.../predictions_P.csv --labels L` | 재채점 |
 | `bench-heavy -n 30` | 상위 판정 1회 비용 실측 |
-| `live --camera 0 --policy P --show --record demo.mp4` | 실시간 데모 (가산점) |
+| `live --camera 0 --policy P --web [--record demo.mp4]` | 실시간 데모 — 노트북 브라우저 `http://192.168.55.1:8765`에 판정을 크게 표시 (모니터가 있으면 `--show`). `--start-delay 초`(기본 5) |
 
 공통 옵션: `--set key=value` (여러 번 가능), `--config path.yaml`.
 

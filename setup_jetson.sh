@@ -166,4 +166,4 @@ THEFT_PY="$PY" ./theft check || true
 echo
 echo "${B}설치 완료.${N} 사용법:"
 echo "  ./theft run <영상 또는 폴더>        녹화 영상 판정 (폴더에 labels.csv가 있으면 채점)"
-echo "  ./theft live --camera 0 --show     실시간 카메라"
+echo "  ./theft live --web                 실시간 카메라 (노트북 브라우저 http://192.168.55.1:8765)"
