@@ -18,6 +18,7 @@ cat <<EOF
 ${B}도난감지 시스템${N} (Jetson Orin Nano · ${PLAN})
 
 ${B}사용법${N}
+  ./theft dataset <폴더 또는 zip>      별도 제출한 영상 20개를 submission/clips/로 옮기고 규격 검사
   ./theft run  <영상 또는 폴더>        녹화 영상 도난 판정 — 이벤트 타임라인 · 최종 판정 · 처리 시간 출력
                                        폴더에 labels.csv 가 있으면 정답 비교 · 실험군(B1/P/B3) 채점까지
   ./theft live --web [--record 파일.mp4]
@@ -92,6 +93,10 @@ case "$cmd" in
     mkdir -p outputs/demo
     out="outputs/demo/demo_$(basename "${f%.*}").mp4"
     "$PY" -m "$PLAN.run" live --camera "$f" --realtime --policy P --record "$out" "$@" && echo " 데모 녹화본 → $out" ;;
+  dataset)
+    # 별도 제출한 영상(폴더 또는 zip)을 submission/clips/로 옮기고 규격 검사
+    [ $# -ge 1 ] || { echo "${R}영상 폴더나 zip을 지정하세요:${N} ./theft dataset /media/\$USER/USB/clips"; exit 1; }
+    exec "$PY" -m datatools.import_clips "$@" ;;
   calibrate)
     # 웹캠 보정 (장소·조명마다 1회): 화면에 흰 종이를 두고 실행 → cam/camera.json (live가 시작할 때 자동 적용)
     exec "$PY" -m datatools.record --out cam --calibrate "$@" ;;
